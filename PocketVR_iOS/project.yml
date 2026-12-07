@@ -27,14 +27,13 @@ targets:
         buildPhase: resources
       - path: PocketVR/Assets.xcassets
       - path: PocketVR/Base.lproj/LaunchScreen.storyboard
-    info:
-      path: PocketVR/Info.plist
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pocketvr.os
         PRODUCT_NAME: PocketVR
         MARKETING_VERSION: "12.0.0"
         CURRENT_PROJECT_VERSION: "1"
+        TARGETED_DEVICE_FAMILY: "1"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: NO
         INFOPLIST_FILE: PocketVR/Info.plist

@@ -59,7 +59,11 @@ jobs:
           test -f "$APP_BIN"
           file "$APP_BIN"
           lipo -info "$APP_BIN"
-          plutil -p "build/verify_ipa/Payload/PocketVR.app/Info.plist"
+          plutil -p "build/verify_ipa/Payload/PocketVR.app/Info.plist" > build/verify_ipa/info.txt
+          cat build/verify_ipa/info.txt
+          grep -q "NSCameraUsageDescription" build/verify_ipa/info.txt
+          grep -q "NSMotionUsageDescription" build/verify_ipa/info.txt
+          grep -q "12.0.0" build/verify_ipa/info.txt
           ls -lh build/PocketVR_OS_unsigned.ipa
           rm -rf build/verify_ipa
 

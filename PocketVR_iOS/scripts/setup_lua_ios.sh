@@ -41,6 +41,9 @@ if marker not in txt:
 #if TARGET_OS_IPHONE
 #include <unistd.h>
 #define system(cmd) (-1)
+#ifndef LUA_TMPNAMBUFSIZE
+#define LUA_TMPNAMBUFSIZE 64
+#endif
 #define lua_tmpnam(b,e) { strcpy(b, "/tmp/lua_XXXXXX"); int _pvr_fd = mkstemp(b); if (_pvr_fd != -1) close(_pvr_fd); e = (_pvr_fd == -1); }
 #endif
 #endif

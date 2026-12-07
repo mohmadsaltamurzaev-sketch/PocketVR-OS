@@ -1,0 +1,6 @@
+cd "C:\Users\махмад\.gemini\antigravity\scratch\PocketVR_iOS"
+git init -b main
+git add .
+git commit -m "Initial PocketVR OS iOS"
+git remote add origin https://github.com/mohmadsaltamurzaev-sketch/PocketVR-OS.git
+git push -u origin mainwinget install --id Git.Git -e --source winget

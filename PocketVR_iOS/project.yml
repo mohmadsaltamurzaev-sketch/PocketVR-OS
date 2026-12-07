@@ -44,6 +44,7 @@ targets:
         CODE_SIGN_IDENTITY: ""
         OTHER_LDFLAGS:
           - "-lz"
+          - "-lcompression"
     dependencies:
       - package: CLua
         product: CLua
@@ -52,7 +53,6 @@ targets:
       - sdk: Vision.framework
       - sdk: AVFoundation.framework
       - sdk: CoreMotion.framework
-      - sdk: Compression.framework
       - sdk: UniformTypeIdentifiers.framework
       - sdk: UIKit.framework
       - sdk: QuartzCore.framework

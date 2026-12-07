@@ -169,7 +169,9 @@ final class SolidBlackHandNode: SCNNode {
     }
 
     private func buildSolidPalmGeometry(p: [SIMD3<Float>]) -> SCNGeometry {
-        let cx = (p[0] * 1.1 + p[5] + p[9] + p[13] + p[17]) / 5.1
+        let sumA: SIMD3<Float> = p[0] * Float(1.1) + p[5] + p[9]
+        let sumB: SIMD3<Float> = p[13] + p[17]
+        let cx: SIMD3<Float> = (sumA + sumB) / Float(5.1)
         let fwdRaw = p[9] - p[0]
         let fx = simd_length(fwdRaw) > 1e-4 ? simd_normalize(fwdRaw) : SIMD3<Float>(0, 1, 0)
         let across = p[17] - p[5]
@@ -215,10 +217,14 @@ final class SolidBlackHandNode: SCNNode {
 
             let f0 = r0 + n * edgeH, f1 = r1 + n * edgeH
             let b0 = r0 - n * edgeH, b1 = r1 - n * edgeH
-            let fn0 = simd_normalize(n * 0.78 + rad0 * 0.62)
-            let fn1 = simd_normalize(n * 0.78 + rad1 * 0.62)
-            let bn0 = simd_normalize(-n * 0.78 + rad0 * 0.62)
-            let bn1 = simd_normalize(-n * 0.78 + rad1 * 0.62)
+            let frontBase: SIMD3<Float> = n * Float(0.78)
+            let backBase: SIMD3<Float> = -n * Float(0.78)
+            let radScaled0: SIMD3<Float> = rad0 * Float(0.62)
+            let radScaled1: SIMD3<Float> = rad1 * Float(0.62)
+            let fn0 = simd_normalize(frontBase + radScaled0)
+            let fn1 = simd_normalize(frontBase + radScaled1)
+            let bn0 = simd_normalize(backBase + radScaled0)
+            let bn1 = simd_normalize(backBase + radScaled1)
 
             addTri(fDome, n, f0, fn0, f1, fn1)
             addTri(bDome, -n, b1, bn1, b0, bn0)

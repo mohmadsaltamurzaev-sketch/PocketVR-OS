@@ -69,10 +69,9 @@ final class HandTrackingManager: CameraFrameConsumer {
         isBusy = true
         lastSubmitNs = nowNs
 
-        CVPixelBufferRetain(pixelBuffer)
-        visionQueue.async { [weak self] in
+        // ARC manages CVPixelBuffer lifetime automatically across async capture
+        visionQueue.async { [weak self, pixelBuffer] in
             defer {
-                CVPixelBufferRelease(pixelBuffer)
                 self?.isBusy = false
             }
             guard let self = self else { return }

@@ -125,7 +125,7 @@ final class LuaNvrRuntime {
 
     private func bindApi(_ L: OpaquePointer) {
         let polyfill = "math.atan2 = math.atan2 or math.atan\nunpack = unpack or table.unpack\n"
-        _ = polyfill.withCString { c in
+        polyfill.withCString { c in
             if pvr_lua_loadbuffer(L, c, strlen(c), "compat") == 0 {
                 _ = pvr_lua_pcall(L, 0, 0)
             } else {

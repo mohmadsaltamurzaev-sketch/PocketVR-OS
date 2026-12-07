@@ -1,0 +1,58 @@
+name: PocketVR
+options:
+  bundleIdPrefix: com.pocketvr
+  deploymentTarget:
+    iOS: "15.0"
+  xcodeVersion: "15.0"
+packages:
+  CLua:
+    path: Vendor/CLua
+settings:
+  base:
+    SWIFT_VERSION: "5.9"
+    TARGETED_DEVICE_FAMILY: "1"
+    ENABLE_BITCODE: NO
+    CODE_SIGNING_ALLOWED: NO
+    CODE_SIGNING_REQUIRED: NO
+    CODE_SIGN_IDENTITY: ""
+    DEVELOPMENT_TEAM: ""
+targets:
+  PocketVR:
+    type: application
+    platform: iOS
+    deploymentTarget: "15.0"
+    sources:
+      - path: PocketVR/Sources
+      - path: PocketVR/Resources
+        buildPhase: resources
+      - path: PocketVR/Assets.xcassets
+      - path: PocketVR/Base.lproj/LaunchScreen.storyboard
+    info:
+      path: PocketVR/Info.plist
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pocketvr.os
+        PRODUCT_NAME: PocketVR
+        MARKETING_VERSION: "12.0.0"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: NO
+        INFOPLIST_FILE: PocketVR/Info.plist
+        IPHONEOS_DEPLOYMENT_TARGET: "15.0"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        OTHER_LDFLAGS:
+          - "-lz"
+    dependencies:
+      - package: CLua
+        product: CLua
+      - sdk: ARKit.framework
+      - sdk: SceneKit.framework
+      - sdk: Vision.framework
+      - sdk: AVFoundation.framework
+      - sdk: CoreMotion.framework
+      - sdk: Compression.framework
+      - sdk: UniformTypeIdentifiers.framework
+      - sdk: UIKit.framework
+      - sdk: QuartzCore.framework

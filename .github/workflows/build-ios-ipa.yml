@@ -1,0 +1,61 @@
+name: Build Unsigned PocketVR OS iOS IPA
+
+on:
+  push:
+    branches:
+      - main
+      - master
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build-unsigned-ipa:
+    name: Build Unsigned iOS .ipa (arm64)
+    runs-on: macos-latest
+
+    defaults:
+      run:
+        working-directory: PocketVR_iOS
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Xcode & macOS runner versions
+        run: |
+          sw_vers
+          xcodebuild -version
+          xcodebuild -showsdks
+
+      - name: Install XcodeGen
+        run: |
+          brew install xcodegen
+
+      - name: Ensure Unix LF line endings and executable scripts
+        run: |
+          perl -pi -e 's/\r\n/\n/g' scripts/*.sh
+          chmod +x scripts/*.sh
+
+      - name: Build unsigned PocketVR OS .ipa
+        run: |
+          bash scripts/build_unsigned_ipa.sh
+
+      - name: Verify Mach-O arm64 binary and Info.plist inside .ipa
+        run: |
+          rm -rf build/verify_ipa
+          mkdir -p build/verify_ipa
+          unzip -q build/PocketVR_OS_unsigned.ipa -d build/verify_ipa
+          APP_BIN="build/verify_ipa/Payload/PocketVR.app/PocketVR"
+          test -f "$APP_BIN"
+          file "$APP_BIN"
+          lipo -info "$APP_BIN"
+          plutil -p "build/verify_ipa/Payload/PocketVR.app/Info.plist" | head -n 40
+          ls -lh build/PocketVR_OS_unsigned.ipa
+          rm -rf build/verify_ipa
+
+      - name: Upload unsigned .ipa artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketVR_OS_unsigned_ipa
+          path: PocketVR_iOS/build/PocketVR_OS_unsigned.ipa
+          if-no-files-found: error

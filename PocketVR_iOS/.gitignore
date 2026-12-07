@@ -1,0 +1,8 @@
+build/
+*.xcodeproj
+Vendor/CLua/Sources/CLua/src/
+Vendor/CLua/Sources/CLua/include/lua.h
+Vendor/CLua/Sources/CLua/include/luaconf.h
+Vendor/CLua/Sources/CLua/include/lualib.h
+Vendor/CLua/Sources/CLua/include/lauxlib.h
+.DS_Store

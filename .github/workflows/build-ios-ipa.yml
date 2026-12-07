@@ -7,11 +7,22 @@ on:
       - master
   pull_request:
   workflow_dispatch:
+    inputs:
+      runner:
+        description: "macOS runner label"
+        required: false
+        default: "macos-14"
+        type: choice
+        options:
+          - macos-14
+          - macos-15
+          - macos-15-intel
+          - macos-latest
 
 jobs:
   build-unsigned-ipa:
     name: Build Unsigned iOS .ipa (arm64)
-    runs-on: macos-latest
+    runs-on: ${{ inputs.runner || 'macos-14' }}
 
     defaults:
       run:

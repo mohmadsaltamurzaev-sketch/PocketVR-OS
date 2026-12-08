@@ -5,7 +5,7 @@ import simd
 
 /// Hosts all native built-in Android PocketVR OS 3D VR games (`Beat Saber`, `Basket & Future Pong`,
 /// `Fruit/Candy Ninja`, `Archery / Shooter`, `AirHockey 3D`, `N-Body Gravity`, `FPV Drone`,
-/// `Horror Flashlight`, `Mineforge Voxels`, `HandBox / Particles`) with FeelTheVR hand collisions.
+/// `Horror Flashlight`, `Mineforge Voxels`, `HandBox / Particles`) with 3D hand collisions.
 final class NativeVrGames {
     let rootNode = SCNNode()
     private(set) var activeId: String?

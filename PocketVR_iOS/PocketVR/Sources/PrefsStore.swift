@@ -31,15 +31,6 @@ final class PrefsStore {
         "OpenXR Flat"
     ]
 
-    static let skinNames: [String] = [
-        "Перчатка (FeelTheVR)",
-        "Неон",
-        "Кибер",
-        "Золото",
-        "Стекло",
-        "Жемчуг"
-    ]
-
     var stereoEnabled: Bool {
         get { defaults.object(forKey: "stereo_enabled") as? Bool ?? true }
         set { defaults.set(newValue, forKey: "stereo_enabled") }
@@ -104,22 +95,6 @@ final class PrefsStore {
         set { defaults.set(((newValue % 360) + 360) % 360, forKey: "screen_roll") }
     }
 
-    var handSkin: Int {
-        get {
-            let v = defaults.object(forKey: "hand_skin") as? Int ?? 0
-            return min(Self.skinNames.count - 1, max(0, v))
-        }
-        set { defaults.set(min(Self.skinNames.count - 1, max(0, newValue)), forKey: "hand_skin") }
-    }
-
-    var handThicknessScale: Float {
-        get {
-            let v = defaults.object(forKey: "hand_thickness") as? Float ?? 1.0
-            return min(1.35, max(0.75, v))
-        }
-        set { defaults.set(min(1.35, max(0.75, newValue)), forKey: "hand_thickness") }
-    }
-
     var playerHeightOffset: Float {
         get {
             let v = defaults.object(forKey: "player_height_offset") as? Float ?? 0.0
@@ -159,10 +134,6 @@ final class PrefsStore {
 
     func opticsLabel() -> String {
         Self.opticsNames[opticsProfile]
-    }
-
-    func skinLabel() -> String {
-        Self.skinNames[handSkin]
     }
 
     func lensK1K2() -> (Float, Float) {

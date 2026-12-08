@@ -44,7 +44,7 @@ final class SpatialOsUi {
     var onToggleStereo: (() -> Void)?
     var onToggleArCamera: (() -> Void)?
     var onToggleHands: (() -> Void)?
-    var onCycleHandSkin: (() -> Void)?
+    var onToggleHandLaser: (() -> Void)?
     var onToggleGyro: (() -> Void)?
     var onToggle6Dof: (() -> Void)?
     var onCycleOptics: (() -> Void)?
@@ -336,7 +336,7 @@ final class SpatialOsUi {
         let heroGrad = UIBezierPath(roundedRect: hero, cornerRadius: 20)
         UIColor(red: 0.08, green: 0.22, blue: 0.44, alpha: 0.85).setFill(); heroGrad.fill()
         UIColor(red: 0.28, green: 0.86, blue: 1.0, alpha: 0.80).setStroke(); heroGrad.lineWidth = 2; heroGrad.stroke()
-        drawText("Beat Saber VR  •  Дуал-сабли в руках FeelTheVR", in: CGRect(x: 48, y: 92, width: 540, height: 32), size: 22, weight: .bold, color: .white, align: .left)
+        drawText("Beat Saber VR  •  Дуал-сабли в твоих руках", in: CGRect(x: 48, y: 92, width: 540, height: 32), size: 22, weight: .bold, color: .white, align: .left)
         drawText("Разрубайте летящие кубы руками под ритм-синтезатор прямо в VR!", in: CGRect(x: 48, y: 128, width: 540, height: 28), size: 16, weight: .regular, color: UIColor(white: 0.85, alpha: 1), align: .left)
         drawPillButton(panel: panel, id: "hub_saber_btn", rect: CGRect(x: 646, y: 94, width: 166, height: 72), title: "▶ Играть", active: true, fontSize: 20) { [weak self] in
             if let s = StoreCatalog.builtInItems.first(where: { $0.id == "vrgameshub" }) { self?.onLaunchItem?(s) }
@@ -372,13 +372,13 @@ final class SpatialOsUi {
         let c1: CGFloat = 24, c2: CGFloat = 388
 
         drawPillButton(panel: panel, id: "ctrl_gyro", rect: CGRect(x: c1, y: 74, width: w, height: h), title: "Гироскоп: \(prefs.gyroEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.gyroEnabled, fontSize: 17) { [weak self] in self?.onToggleGyro?() }
-        drawPillButton(panel: panel, id: "ctrl_hands", rect: CGRect(x: c2, y: 74, width: w, height: h), title: "Руки FeelTheVR: \(prefs.handTrackingEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.handTrackingEnabled, fontSize: 17) { [weak self] in self?.onToggleHands?() }
+        drawPillButton(panel: panel, id: "ctrl_hands", rect: CGRect(x: c2, y: 74, width: w, height: h), title: "3D-руки: \(prefs.handTrackingEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.handTrackingEnabled, fontSize: 17) { [weak self] in self?.onToggleHands?() }
 
         drawPillButton(panel: panel, id: "ctrl_ar", rect: CGRect(x: c1, y: 138, width: w, height: h), title: "AR Камера: \(prefs.arCameraEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.arCameraEnabled, fontSize: 17) { [weak self] in self?.onToggleArCamera?() }
         drawPillButton(panel: panel, id: "ctrl_sbs", rect: CGRect(x: c2, y: 138, width: w, height: h), title: "VR (SBS): \(prefs.stereoEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.stereoEnabled, fontSize: 17) { [weak self] in self?.onToggleStereo?() }
 
         drawPillButton(panel: panel, id: "ctrl_6dof", rect: CGRect(x: c1, y: 202, width: w, height: h), title: "ARKit 6DoF: \(prefs.ar6DofEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.ar6DofEnabled, fontSize: 17) { [weak self] in self?.onToggle6Dof?() }
-        drawPillButton(panel: panel, id: "ctrl_skin", rect: CGRect(x: c2, y: 202, width: w, height: h), title: "Перчатки: \(prefs.skinLabel())", fontSize: 16) { [weak self] in self?.onCycleHandSkin?() }
+        drawPillButton(panel: panel, id: "ctrl_laser", rect: CGRect(x: c2, y: 202, width: w, height: h), title: "Луч рук: \(prefs.handLaserEnabled ? "ВКЛ" : "ВЫКЛ")", active: prefs.handLaserEnabled, fontSize: 16) { [weak self] in self?.onToggleHandLaser?() }
 
         drawPillButton(panel: panel, id: "ctrl_env", rect: CGRect(x: c1, y: 266, width: w, height: h), title: "Мир: \(prefs.envLabel())", active: true, fontSize: 17) { [weak self] in self?.onCycleEnvironment?() }
         drawPillButton(panel: panel, id: "ctrl_opt", rect: CGRect(x: c2, y: 266, width: w, height: h), title: "Оптика: \(prefs.opticsLabel())", fontSize: 16) { [weak self] in self?.onCycleOptics?() }
@@ -409,7 +409,7 @@ final class SpatialOsUi {
             self?.onScreenshot?()
         }
 
-        drawText("Статус: \(arStatus) • \(fps) FPS • FeelTheVR Knit Hands", in: CGRect(x: 24, y: 472, width: 712, height: 34), size: 15, weight: .medium, color: UIColor(red: 0.65, green: 0.90, blue: 1, alpha: 1), align: .center)
+        drawText("Статус: \(arStatus) • \(fps) FPS • 3D Hands", in: CGRect(x: 24, y: 472, width: 712, height: 34), size: 15, weight: .medium, color: UIColor(red: 0.65, green: 0.90, blue: 1, alpha: 1), align: .center)
         UIGraphicsPopContext()
     }
 

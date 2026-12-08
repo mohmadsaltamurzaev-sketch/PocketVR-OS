@@ -9,7 +9,7 @@ import simd
 /// Full Android-parity PocketVR OS iOS ViewController:
 /// - Curved 7-panel Spatial OS (Store + .NVR Library, Hub, Control Center, Bottom Dock, Gemini AI, Keyboard, Game HUD)
 /// - All 8 VR/MR/MR+ environments + architectural Penthouse Living Room
-/// - FeelTheVR stitched knitted charcoal semi-transparent 3D hands + close 15cm reach + dual laser
+/// - Solid black 3D cylindrical+spherical hands + pinch clicking + dual aiming laser
 /// - Built-in 3D VR mini-games (Beat Saber, Basket, Fruit Ninja, Archery, AirHockey, Gravity, FPV Drone, Horror, Voxels)
 /// - In-VR Dual-Eye SBS WebView browser (YouTube, Google, VK, Telegram, VRChat, Roblox)
 /// - Full `.NVR` / C Lua 5.4 Pro runtime
@@ -28,8 +28,8 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     private let handTracker = HandTrackingManager()
     private let headTracker = HeadTracker6DoF()
-    private let leftHandNode = FeelTheVRHandNode()
-    private let rightHandNode = FeelTheVRHandNode()
+    private let leftHandNode = SolidBlackHandNode()
+    private let rightHandNode = SolidBlackHandNode()
 
     private let environments = VrEnvironments()
     private let spatialUi = SpatialOsUi()
@@ -192,7 +192,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             ("🥽 VR/Моно", #selector(toggleStereoAction)),
             ("🌌 Мир", #selector(cycleEnvAction)),
             ("↺ Центр", #selector(recenterAction)),
-            ("🧤 Скин", #selector(cycleSkinAction)),
+            ("🎯 Луч", #selector(toggleLaserAction)),
             ("⚙ Настройки", #selector(openQuickSettings))
         ]
         for (title, sel) in actions {
@@ -245,7 +245,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             self.prefs.handTrackingEnabled.toggle()
             self.applyAllPrefs()
         }
-        spatialUi.onCycleHandSkin = { [weak self] in self?.cycleSkinAction() }
+        spatialUi.onToggleHandLaser = { [weak self] in self?.toggleLaserAction() }
         spatialUi.onToggleGyro = { [weak self] in
             guard let self = self else { return }
             self.prefs.gyroEnabled.toggle()
@@ -505,11 +505,6 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     // MARK: - Actions & Settings
     private func applyAllPrefs() {
-        leftHandNode.skinIndex = prefs.handSkin
-        rightHandNode.skinIndex = prefs.handSkin
-        leftHandNode.thicknessScale = prefs.handThicknessScale
-        rightHandNode.thicknessScale = prefs.handThicknessScale
-
         headTracker.useArKit6DoF = prefs.ar6DofEnabled
         headTracker.useCameraHands = prefs.handTrackingEnabled || prefs.arCameraEnabled || prefs.envMode == 3 || prefs.envMode == 4
 
@@ -562,10 +557,10 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         showToast("Мир: \(prefs.envLabel())")
     }
 
-    @objc private func cycleSkinAction() {
-        prefs.handSkin = (prefs.handSkin + 1) % PrefsStore.skinNames.count
+    @objc private func toggleLaserAction() {
+        prefs.handLaserEnabled.toggle()
         applyAllPrefs()
-        showToast("Перчатки: \(prefs.skinLabel())")
+        showToast("Луч рук: \(prefs.handLaserEnabled ? "ВКЛ" : "ВЫКЛ")")
     }
 
     @objc private func recenterAction() {
@@ -589,7 +584,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
     }
 
     @objc private func openQuickSettings() {
-        let ac = UIAlertController(title: "Настройки PocketVR OS", message: "Среда: \(prefs.envLabel()) • Руки: \(prefs.skinLabel()) • Оптика: \(prefs.opticsLabel())", preferredStyle: .alert)
+        let ac = UIAlertController(title: "Настройки PocketVR OS", message: "Среда: \(prefs.envLabel()) • Руки: \(prefs.handTrackingEnabled ? "ВКЛ" : "ВЫКЛ") • Оптика: \(prefs.opticsLabel())", preferredStyle: .alert)
         ac.addAction(UIAlertAction(title: "🔑 Ввести Gemini API-ключ", style: .default) { [weak self] _ in self?.promptGeminiKey() })
         ac.addAction(UIAlertAction(title: "🌐 Добавить свой сайт", style: .default) { [weak self] _ in self?.promptAddCustomSite() })
         ac.addAction(UIAlertAction(title: "📦 Импорт .NVR из Файлов", style: .default) { [weak self] _ in self?.openNvrPicker() })
@@ -676,12 +671,12 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
     private func offlineGeminiAnswer(_ q: String) -> String {
         let low = q.lowercased()
         if low.contains("ход") || low.contains("рук") {
-            return "🚶 Включай ARKit 6DoF — ты можешь ходить по комнате в реальном масштабе.\n🖐 Трекинг FeelTheVR: смотри в центр меню, наводи луч пальцем и своди большой+указательный палец для нажатия."
+            return "🚶 Включай ARKit 6DoF — ты можешь ходить по комнате в реальном масштабе.\n🖐 Трекинг рук: смотри в центр меню, наводи луч пальцем и своди большой+указательный палец для нажатия."
         }
         if low.contains("saber") || low.contains("nvr") {
             return "⚔ Beat Saber встроен в Каталог VR (руби кубы взмахами рук). А .NVR — пакеты 3D-игр на Lua 5.4: добавляй свои через '+ Импорт .nvr' или приложение «Файлы»!"
         }
-        return "🌌 Доступны 8 миров (Космос, Киберпанк, Комната, MR, MR+ Контур, Синтвейв, Аврора, Матрица), VR-игры, SBS-браузер и 6 скинов перчаток!\nДобавь Gemini API-ключ в Настройках для онлайн-ответов."
+        return "🌌 Доступны 8 миров (Космос, Киберпанк, Комната, MR, MR+ Контур, Синтвейв, Аврора, Матрица), VR-игры, SBS-браузер и 3D-руки!\nДобавь Gemini API-ключ в Настройках для онлайн-ответов."
     }
 
     private func speakText(_ text: String) {

@@ -16,9 +16,12 @@ class AppDelegate: UIResponder, UIApplicationDelegate {
     }
 
     func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        guard url.pathExtension.lowercased() == "nvr" else { return false }
+        let ext = url.pathExtension.lowercased()
+        guard ext == "ftvr" || ext == "nvr" else { return false }
         StoragePaths.ensureDirectoriesAndSeedAssets()
-        let dst = StoragePaths.gamesDir.appendingPathComponent(url.lastPathComponent)
+        let baseName = url.deletingPathExtension().lastPathComponent
+        let dstName = ext == "nvr" ? "\(baseName).ftvr" : url.lastPathComponent
+        let dst = StoragePaths.gamesDir.appendingPathComponent(dstName)
         _ = url.startAccessingSecurityScopedResource()
         defer { url.stopAccessingSecurityScopedResource() }
         try? FileManager.default.removeItem(at: dst)

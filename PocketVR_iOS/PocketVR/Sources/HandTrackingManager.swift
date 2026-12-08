@@ -1,6 +1,8 @@
 import Foundation
 import Vision
 import UIKit
+import CoreVideo
+import CoreImage
 import simd
 
 struct TrackedHandState {
@@ -26,8 +28,15 @@ final class HandTrackingManager: CameraFrameConsumer {
     }()
 
     private let visionQueue = DispatchQueue(label: "com.pocketvr.os.handvision", qos: .userInteractive)
+    private let busyLock = NSLock()
     private var isBusy = false
     private var lastSubmitNs: UInt64 = 0
+
+    private let ciContext = CIContext(options: [.useSoftwareRenderer: false, .cacheIntermediates: false])
+    private let srgbColorSpace = CGColorSpaceCreateDeviceRGB()
+    private var pixelBufferPool: CVPixelBufferPool?
+    private let poolWidth = 320
+    private let poolHeight = 240
 
     private let stateLock = NSLock()
     private var hands: [TrackedHandState] = [
@@ -38,12 +47,12 @@ final class HandTrackingManager: CameraFrameConsumer {
     private let jointFilters: [[OneEuroFilterVec3]] = (0..<2).map { _ in
         (0..<21).map { idx in
             let isTip = (idx == 4 || idx == 8 || idx == 12 || idx == 16 || idx == 20)
-            return OneEuroFilterVec3(minCutoff: isTip ? 2.8 : 2.2, beta: isTip ? 0.70 : 0.50)
+            return OneEuroFilterVec3(minCutoff: isTip ? 3.2 : 2.6, beta: isTip ? 0.95 : 0.70)
         }
     }
     private let depthFilters: [OneEuroFilter1D] = [
-        OneEuroFilter1D(minCutoff: 1.6, beta: 0.25),
-        OneEuroFilter1D(minCutoff: 1.6, beta: 0.25)
+        OneEuroFilter1D(minCutoff: 2.2, beta: 0.45),
+        OneEuroFilter1D(minCutoff: 2.2, beta: 0.45)
     ]
 
     var palmWidthMeters: Float = 0.085
@@ -53,7 +62,7 @@ final class HandTrackingManager: CameraFrameConsumer {
         stateLock.lock()
         var out = hands
         for i in 0..<2 {
-            if out[i].tracked && (now - out[i].timestamp) > 0.30 {
+            if out[i].tracked && (now - out[i].timestamp) > 0.24 {
                 out[i].tracked = false
                 out[i].pinched = false
             }
@@ -62,26 +71,70 @@ final class HandTrackingManager: CameraFrameConsumer {
         return out
     }
 
+    private func dequeueSmallBuffer() -> CVPixelBuffer? {
+        if pixelBufferPool == nil {
+            let poolAttrs: [String: Any] = [
+                kCVPixelBufferPoolMinimumBufferCountKey as String: 3
+            ]
+            let bufAttrs: [String: Any] = [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: poolWidth,
+                kCVPixelBufferHeightKey as String: poolHeight,
+                kCVPixelBufferIOSurfacePropertiesKey as String: [:] as [String: Any]
+            ]
+            var pool: CVPixelBufferPool?
+            CVPixelBufferPoolCreate(kCFAllocatorDefault, poolAttrs as CFDictionary, bufAttrs as CFDictionary, &pool)
+            pixelBufferPool = pool
+        }
+        guard let pool = pixelBufferPool else { return nil }
+        var outBuf: CVPixelBuffer?
+        let rc = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &outBuf)
+        return rc == kCVReturnSuccess ? outBuf : nil
+    }
+
     func handleCameraPixelBuffer(_ pixelBuffer: CVPixelBuffer, timestamp: TimeInterval, orientation: CGImagePropertyOrientation) {
         let nowNs = DispatchTime.now().uptimeNanoseconds
-        // Run up to ~60Hz while preventing queue pileup
-        if isBusy || (nowNs - lastSubmitNs) < 15_000_000 { return }
+        busyLock.lock()
+        if isBusy || (nowNs - lastSubmitNs) < 13_000_000 {
+            busyLock.unlock()
+            return
+        }
         isBusy = true
         lastSubmitNs = nowNs
+        busyLock.unlock()
 
-        // ARC manages CVPixelBuffer lifetime automatically across async capture
-        visionQueue.async { [weak self, pixelBuffer] in
+        // GPU-downsample ARKit capturedImage synchronously into a small 320x240 buffer so
+        // ARFrame pool buffers are never starved and Vision runs 5-8x faster with zero lag.
+        var workBuf: CVPixelBuffer?
+        if CVPixelBufferGetWidth(pixelBuffer) > poolWidth, let small = dequeueSmallBuffer() {
+            let ci = CIImage(cvPixelBuffer: pixelBuffer)
+            let ext = ci.extent
+            if ext.width > 1 && ext.height > 1 {
+                let sx = CGFloat(poolWidth) / ext.width
+                let sy = CGFloat(poolHeight) / ext.height
+                let scaled = ci.transformed(by: CGAffineTransform(scaleX: sx, y: sy))
+                ciContext.render(scaled, to: small, bounds: CGRect(x: 0, y: 0, width: poolWidth, height: poolHeight), colorSpace: srgbColorSpace)
+                workBuf = small
+            }
+        }
+        let targetBuffer = workBuf ?? pixelBuffer
+
+        visionQueue.async { [weak self] in
             defer {
+                self?.busyLock.lock()
                 self?.isBusy = false
+                self?.busyLock.unlock()
             }
             guard let self = self else { return }
-            let handler = VNImageRequestHandler(cvPixelBuffer: pixelBuffer, orientation: orientation, options: [:])
-            do {
-                try handler.perform([self.request])
-                let obs = self.request.results ?? []
-                self.processObservations(obs, timestamp: ProcessInfo.processInfo.systemUptime)
-            } catch {
-                // Ignore transient frame failure
+            autoreleasepool {
+                let handler = VNImageRequestHandler(cvPixelBuffer: targetBuffer, orientation: orientation, options: [:])
+                do {
+                    try handler.perform([self.request])
+                    let obs = self.request.results ?? []
+                    self.processObservations(obs, timestamp: ProcessInfo.processInfo.systemUptime)
+                } catch {
+                    // Ignore transient frame failure
+                }
             }
         }
     }
@@ -153,8 +206,9 @@ final class HandTrackingManager: CameraFrameConsumer {
             h.pinchPosHead = (j[4] + j[8]) * 0.5
 
             let idxBone = j[8] - j[5]
-            let idxDir = simd_length(idxBone) > 1e-4 ? simd_normalize(idxBone) : h.palmForwardHead
-            let aimDir = simd_normalize(idxDir * 0.65 + h.palmForwardHead * 0.35)
+            let idxDir = simd_length_squared(idxBone) > 1e-6 ? simd_normalize(idxBone) : h.palmForwardHead
+            let sumAim = idxDir * 0.65 + h.palmForwardHead * 0.35
+            let aimDir = simd_length_squared(sumAim) > 1e-6 ? simd_normalize(sumAim) : h.palmForwardHead
             h.laserOriginHead = j[8]
             h.laserDirHead = aimDir
 

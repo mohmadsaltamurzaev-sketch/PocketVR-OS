@@ -62,11 +62,12 @@
 	<array>
 		<dict>
 			<key>CFBundleTypeName</key>
-			<string>PocketVR Game Package</string>
+			<string>PocketVR FTVR Game Package</string>
 			<key>LSHandlerRank</key>
 			<string>Owner</string>
 			<key>LSItemContentTypes</key>
 			<array>
+				<string>com.pocketvr.ftvr</string>
 				<string>com.pocketvr.nvr</string>
 			</array>
 		</dict>
@@ -80,7 +81,25 @@
 				<string>public.data</string>
 			</array>
 			<key>UTTypeDescription</key>
-			<string>PocketVR NVR Game Archive</string>
+			<string>PocketVR FTVR Game Archive</string>
+			<key>UTTypeIdentifier</key>
+			<string>com.pocketvr.ftvr</string>
+			<key>UTTypeTagSpecification</key>
+			<dict>
+				<key>public.filename-extension</key>
+				<array>
+					<string>ftvr</string>
+				</array>
+			</dict>
+		</dict>
+		<dict>
+			<key>UTTypeConformsTo</key>
+			<array>
+				<string>public.zip-archive</string>
+				<string>public.data</string>
+			</array>
+			<key>UTTypeDescription</key>
+			<string>PocketVR Legacy NVR Archive</string>
 			<key>UTTypeIdentifier</key>
 			<string>com.pocketvr.nvr</string>
 			<key>UTTypeTagSpecification</key>

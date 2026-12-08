@@ -9,6 +9,20 @@ import simd
 final class NativeVrGames {
     let rootNode = SCNNode()
     private(set) var activeId: String?
+
+    private func safeNorm(_ v: SIMD3<Float>, fallback: SIMD3<Float> = SIMD3<Float>(0, 0, -1)) -> SIMD3<Float> {
+        let l2 = simd_length_squared(v)
+        return l2 > 1e-6 ? v / sqrt(l2) : fallback
+    }
+
+    private func safeQuat(from a: SIMD3<Float>, to b: SIMD3<Float>) -> simd_quatf {
+        let na = safeNorm(a, fallback: SIMD3<Float>(0, 0, -1))
+        let nb = safeNorm(b, fallback: na)
+        if simd_dot(na, nb) < -0.999 {
+            return simd_quatf(angle: .pi, axis: SIMD3<Float>(0, 1, 0))
+        }
+        return simd_quatf(from: na, to: nb)
+    }
     private(set) var title: String = ""
     private(set) var score: Int = 0
     private(set) var combo: Int = 1
@@ -388,7 +402,7 @@ final class NativeVrGames {
             var sliced = false
             for slot in 0..<2 {
                 guard let tip = tips[slot], let palm = palms[slot] else { continue }
-                let bladeTip = palm + simd_normalize(tip - palm) * 0.75
+                let bladeTip = palm + safeNorm(tip - palm, fallback: SIMD3<Float>(0, 1, 0)) * 0.75
                 let mid = (palm + bladeTip) * 0.5
                 if min(simd_distance(pos, mid), simd_distance(pos, bladeTip)) < bodies[i].radius {
                     if bodies[i].kind == slot {
@@ -576,7 +590,7 @@ final class NativeVrGames {
         for i in bodies.indices {
             let rVec = starPos - bodies[i].node.simdPosition
             let d2 = max(0.08, simd_length_squared(rVec))
-            let acc = simd_normalize(rVec) * (2.8 / d2)
+            let acc = safeNorm(rVec, fallback: .zero) * (2.8 / d2)
             bodies[i].vel += acc * dt
             bodies[i].node.simdPosition += bodies[i].vel * dt
         }
@@ -604,7 +618,7 @@ final class NativeVrGames {
         if let spot = flashlightSpot {
             if let p = palms[1] ?? palms[0] {
                 spot.simdPosition = p
-                spot.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 0, -1), to: dirs[palms[1] != nil ? 1 : 0])
+                spot.simdOrientation = safeQuat(from: SIMD3<Float>(0, 0, -1), to: dirs[palms[1] != nil ? 1 : 0])
             } else {
                 spot.simdTransform = headTransform
             }
@@ -612,9 +626,9 @@ final class NativeVrGames {
         let lightPos = flashlightSpot?.simdPosition ?? .zero
         let fwd = (flashlightSpot?.simdWorldFront) ?? SIMD3<Float>(0, 0, -1)
         for i in bodies.indices {
-            let dirToPlayer = simd_normalize(lightPos - bodies[i].node.simdPosition)
+            let dirToPlayer = safeNorm(lightPos - bodies[i].node.simdPosition, fallback: SIMD3<Float>(0, 0, 1))
             bodies[i].node.simdPosition += dirToPlayer * (0.45 * dt)
-            let rayDot = simd_dot(fwd, simd_normalize(bodies[i].node.simdPosition - lightPos))
+            let rayDot = simd_dot(fwd, safeNorm(bodies[i].node.simdPosition - lightPos, fallback: SIMD3<Float>(0, 0, -1)))
             if rayDot > 0.94 && simd_distance(lightPos, bodies[i].node.simdPosition) < 4.5 {
                 score += 15; onScoreChanged?(score, combo)
                 SynthAudioEngine.shared.playLaserShot()
@@ -655,7 +669,7 @@ final class NativeVrGames {
                 guard let p = palms[slot] else { continue }
                 let d = simd_distance(p, bodies[i].node.simdPosition)
                 if d < 0.22 {
-                    bodies[i].vel = vels[slot] * 1.2 + simd_normalize(bodies[i].node.simdPosition - p) * 1.2
+                    bodies[i].vel = vels[slot] * 1.2 + safeNorm(bodies[i].node.simdPosition - p, fallback: SIMD3<Float>(0, 1, 0)) * 1.2
                     score += 1; onScoreChanged?(score, combo)
                 }
             }

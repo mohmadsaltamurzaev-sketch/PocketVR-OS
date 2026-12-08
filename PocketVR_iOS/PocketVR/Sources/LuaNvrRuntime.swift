@@ -63,7 +63,7 @@ final class LuaNvrRuntime {
         }
 
         guard let code = archive.readText(path: entryScript) else {
-            hudTextHandler?("Ошибка .NVR: не найден \(entryScript)")
+            hudTextHandler?("Ошибка .FTVR: не найден \(entryScript)")
             return
         }
         let status = code.withCString { cStr in pvr_lua_loadbuffer(L, cStr, strlen(cStr), entryScript) }
@@ -513,6 +513,8 @@ final class LuaNvrRuntime {
         lua_setfield(L, -2, "ui")
 
         lua_setglobal(L, "vr")
+        lua_getglobal(L, "vr")
+        lua_setglobal(L, "ftvr")
 
         pvr_lua_pushcfunction(L) { L in
             guard let self = LuaNvrRuntime.rt(L), let L = L, let cName = pvr_lua_tostring(L, 1) else { return 0 }

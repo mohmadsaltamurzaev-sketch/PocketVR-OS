@@ -13,6 +13,7 @@ final class StereoWebOverlay: UIView, WKNavigationDelegate {
     private let sbsBtn = UIButton(type: .system)
 
     private var mirrorTimer: Timer?
+    private var snapshotInFlight = false
     var stereoSbsEnabled: Bool = true {
         didSet { updateLayoutMode() }
     }
@@ -98,9 +99,15 @@ final class StereoWebOverlay: UIView, WKNavigationDelegate {
     func open(urlString: String, sbsEnabled: Bool) {
         var raw = urlString.trimmingCharacters(in: .whitespacesAndNewlines)
         if !raw.hasPrefix("http://") && !raw.hasPrefix("https://") {
-            raw = "https://" + raw
+            if !raw.contains(".") || raw.contains(" ") {
+                let encoded = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+                raw = "https://www.google.com/search?q=\(encoded)"
+            } else {
+                raw = "https://" + raw
+            }
         }
-        guard let url = URL(string: raw) else { return }
+        let encodedUrl = raw.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? raw
+        guard let url = URL(string: raw) ?? URL(string: encodedUrl) else { return }
         stereoSbsEnabled = sbsEnabled
         urlLabel.text = url.host ?? raw
         isHidden = false
@@ -140,11 +147,14 @@ final class StereoWebOverlay: UIView, WKNavigationDelegate {
 
     private func startMirrorTimer() {
         mirrorTimer?.invalidate()
+        snapshotInFlight = false
         mirrorTimer = Timer.scheduledTimer(withTimeInterval: 1.0 / 24.0, repeats: true) { [weak self] _ in
-            guard let self = self, !self.isHidden, self.stereoSbsEnabled else { return }
+            guard let self = self, !self.isHidden, self.stereoSbsEnabled, !self.snapshotInFlight else { return }
+            self.snapshotInFlight = true
             let cfg = WKSnapshotConfiguration()
             cfg.afterScreenUpdates = false
             self.webView.takeSnapshot(with: cfg) { [weak self] img, _ in
+                self?.snapshotInFlight = false
                 if let img = img {
                     self?.rightMirrorImageView.image = img
                 }

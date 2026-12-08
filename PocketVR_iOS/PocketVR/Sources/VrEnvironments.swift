@@ -13,6 +13,7 @@ final class VrEnvironments {
     private let starsNode = SCNNode()
     private let cyberCityNode = SCNNode()
     private let cozyRoomNode = SCNNode()
+    private let loftRoomNode = SCNNode()
     private let skyDomeNode = SCNNode()
 
     private let synthSkyMat: SCNMaterial
@@ -238,6 +239,24 @@ final class VrEnvironments {
         outerGlow.geometry?.materials = [glowMat]
         outerGlow.simdPosition = SIMD3<Float>(0, 2.2, -12.0)
         cozyRoomNode.addChildNode(outerGlow)
+
+        // 5. Minimalist sunlit Horizon Studio Loft (clean bright interior matching frosted glass menu)
+        loftRoomNode.isHidden = true
+        let lFloor = SCNNode(geometry: SCNFloor())
+        lFloor.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.78, green: 0.73, blue: 0.67, alpha: 1.0)
+        lFloor.geometry?.firstMaterial?.roughness.contents = 0.7
+        loftRoomNode.addChildNode(lFloor)
+
+        let lWall = SCNNode(geometry: SCNBox(width: 14, height: 6, length: 0.25, chamferRadius: 0))
+        lWall.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.87, green: 0.89, blue: 0.92, alpha: 1.0)
+        lWall.simdPosition = SIMD3<Float>(0, 3.0, -5.2)
+        loftRoomNode.addChildNode(lWall)
+
+        let lDesk = SCNNode(geometry: SCNBox(width: 2.2, height: 0.08, length: 0.9, chamferRadius: 0.03))
+        lDesk.geometry?.firstMaterial?.diffuse.contents = UIColor(red: 0.68, green: 0.56, blue: 0.44, alpha: 1.0)
+        lDesk.simdPosition = SIMD3<Float>(0, 0.72, -3.5)
+        loftRoomNode.addChildNode(lDesk)
+        rootNode.addChildNode(loftRoomNode)
     }
 
     func apply(envMode: Int, scene: SCNScene, passthroughActive: Bool) {
@@ -245,6 +264,7 @@ final class VrEnvironments {
         skyDomeNode.isHidden = true
         cyberCityNode.isHidden = true
         cozyRoomNode.isHidden = true
+        loftRoomNode.isHidden = true
         starsNode.isHidden = true
         gridNode.isHidden = true
 
@@ -288,6 +308,9 @@ final class VrEnvironments {
             skyDomeNode.geometry?.materials = [matrixSkyMat]
             skyDomeNode.isHidden = false
             gridNode.isHidden = false
+        case 8: // Студия Loft
+            scene.background.contents = UIColor(red: 0.84, green: 0.86, blue: 0.90, alpha: 1)
+            loftRoomNode.isHidden = false
         default:
             scene.background.contents = UIColor(red: 0.015, green: 0.025, blue: 0.07, alpha: 1)
             gridNode.isHidden = false

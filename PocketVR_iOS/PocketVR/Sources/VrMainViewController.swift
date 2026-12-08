@@ -3,16 +3,17 @@ import SceneKit
 import ARKit
 import Speech
 import AVFoundation
+import Photos
 import UniformTypeIdentifiers
 import simd
 
 /// Full Android-parity PocketVR OS iOS ViewController:
-/// - Curved 7-panel Spatial OS (Store + .NVR Library, Hub, Control Center, Bottom Dock, Gemini AI, Keyboard, Game HUD)
-/// - All 8 VR/MR/MR+ environments + architectural Penthouse Living Room
+/// - Horizon-style frosted translucent Library ("Библиотека") + Floating Dock
+/// - All 9 VR/MR/MR+ environments including bright architectural Studio Loft
 /// - Solid black 3D cylindrical+spherical hands + pinch clicking + dual aiming laser
 /// - Built-in 3D VR mini-games (Beat Saber, Basket, Fruit Ninja, Archery, AirHockey, Gravity, FPV Drone, Horror, Voxels)
 /// - In-VR Dual-Eye SBS WebView browser (YouTube, Google, VK, Telegram, VRChat, Roblox)
-/// - Full `.NVR` / C Lua 5.4 Pro runtime
+/// - Full `.FTVR` / C Lua 5.4 Pro runtime
 final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UIDocumentPickerDelegate {
     private let scene = SCNScene()
     private let leftEyeView = SCNView()
@@ -39,7 +40,12 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     private let prefs = PrefsStore.shared
     private let hudToastLabel = UILabel()
-    private let topPillBar = UIStackView()
+    private let cornerMenuButton = UIButton(type: .system)
+    private let sceneLock = NSRecursiveLock()
+
+    private var monoPanYaw: Float = 0
+    private var monoPanPitch: Float = 0
+    private var lastPanPoint: CGPoint = .zero
 
     private var wasPinched = [false, false]
     private var pressedButtonBySlot: [(panel: SpatialPanelNode, id: String)?] = [nil, nil]
@@ -55,6 +61,9 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
     private var isListening = false
 
     override var prefersStatusBarHidden: Bool { true }
+    override var supportedInterfaceOrientations: UIInterfaceOrientationMask {
+        prefs.stereoEnabled ? .landscape : .allButUpsideDown
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -85,15 +94,21 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     override func viewDidAppear(_ animated: Bool) {
         super.viewDidAppear(animated)
+        UIApplication.shared.isIdleTimerDisabled = true
+        UIDevice.current.isBatteryMonitoringEnabled = true
         headTracker.start()
         spatialUi.reloadNvrList()
     }
 
     override func viewWillDisappear(_ animated: Bool) {
         super.viewWillDisappear(animated)
+        UIApplication.shared.isIdleTimerDisabled = false
+        stopRecordingSpeechSafe()
         headTracker.stop()
+        sceneLock.lock()
         vrGames.stop()
         luaRuntime?.stop()
+        sceneLock.unlock()
     }
 
     override func viewDidLayoutSubviews() {
@@ -179,56 +194,44 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         webOverlay.onClose = { [weak self] in self?.returnToMenu() }
         view.addSubview(webOverlay)
 
-        topPillBar.axis = .horizontal
-        topPillBar.spacing = 6
-        topPillBar.translatesAutoresizingMaskIntoConstraints = false
-        topPillBar.backgroundColor = UIColor(red: 0.04, green: 0.07, blue: 0.14, alpha: 0.78)
-        topPillBar.layer.cornerRadius = 14
-        topPillBar.layoutMargins = UIEdgeInsets(top: 4, left: 8, bottom: 4, right: 8)
-        topPillBar.isLayoutMarginsRelativeArrangement = true
+        // Subtle corner return button (visible ONLY inside an active game/browser)
+        cornerMenuButton.setTitle("⌂ Меню", for: .normal)
+        cornerMenuButton.setTitleColor(.white, for: .normal)
+        cornerMenuButton.titleLabel?.font = .systemFont(ofSize: 13, weight: .bold)
+        cornerMenuButton.backgroundColor = UIColor(red: 0.10, green: 0.12, blue: 0.16, alpha: 0.58)
+        cornerMenuButton.layer.cornerRadius = 15
+        cornerMenuButton.layer.borderWidth = 1.0
+        cornerMenuButton.layer.borderColor = UIColor(white: 1.0, alpha: 0.24).cgColor
+        cornerMenuButton.contentEdgeInsets = UIEdgeInsets(top: 6, left: 12, bottom: 6, right: 12)
+        cornerMenuButton.translatesAutoresizingMaskIntoConstraints = false
+        cornerMenuButton.isHidden = true
+        cornerMenuButton.addTarget(self, action: #selector(menuPillTapped), for: .touchUpInside)
+        view.addSubview(cornerMenuButton)
 
-        let actions: [(String, Selector)] = [
-            ("⌂ Меню", #selector(menuPillTapped)),
-            ("🥽 VR/Моно", #selector(toggleStereoAction)),
-            ("🌌 Мир", #selector(cycleEnvAction)),
-            ("↺ Центр", #selector(recenterAction)),
-            ("🎯 Луч", #selector(toggleLaserAction)),
-            ("⚙ Настройки", #selector(openQuickSettings))
-        ]
-        for (title, sel) in actions {
-            let b = UIButton(type: .system)
-            b.setTitle(title, for: .normal)
-            b.setTitleColor(.white, for: .normal)
-            b.titleLabel?.font = .systemFont(ofSize: 12, weight: .bold)
-            b.backgroundColor = UIColor(white: 1, alpha: 0.14)
-            b.layer.cornerRadius = 10
-            b.contentEdgeInsets = UIEdgeInsets(top: 5, left: 9, bottom: 5, right: 9)
-            b.addTarget(self, action: sel, for: .touchUpInside)
-            topPillBar.addArrangedSubview(b)
-        }
-        view.addSubview(topPillBar)
-
-        hudToastLabel.textColor = UIColor(red: 0.55, green: 0.92, blue: 1, alpha: 1)
-        hudToastLabel.backgroundColor = UIColor.black.withAlphaComponent(0.68)
+        hudToastLabel.textColor = UIColor.white
+        hudToastLabel.backgroundColor = UIColor(red: 0.09, green: 0.11, blue: 0.15, alpha: 0.72)
         hudToastLabel.font = .systemFont(ofSize: 13, weight: .semibold)
         hudToastLabel.textAlignment = .center
-        hudToastLabel.layer.cornerRadius = 10
+        hudToastLabel.layer.cornerRadius = 14
         hudToastLabel.clipsToBounds = true
         hudToastLabel.isHidden = true
         hudToastLabel.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(hudToastLabel)
 
         NSLayoutConstraint.activate([
-            topPillBar.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 6),
-            topPillBar.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-            hudToastLabel.topAnchor.constraint(equalTo: topPillBar.bottomAnchor, constant: 8),
+            cornerMenuButton.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
+            cornerMenuButton.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 14),
+            hudToastLabel.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 10),
             hudToastLabel.centerXAnchor.constraint(equalTo: view.centerXAnchor),
             hudToastLabel.widthAnchor.constraint(greaterThanOrEqualToConstant: 240),
-            hudToastLabel.heightAnchor.constraint(equalToConstant: 28)
+            hudToastLabel.heightAnchor.constraint(equalToConstant: 30)
         ])
 
-        let tap = UITapGestureRecognizer(target: self, action: #selector(screenTapped))
+        let tap = UITapGestureRecognizer(target: self, action: #selector(screenTapped(_:)))
         view.addGestureRecognizer(tap)
+
+        let pan = UIPanGestureRecognizer(target: self, action: #selector(screenPanned(_:)))
+        view.addGestureRecognizer(pan)
     }
 
     private func wireCallbacks() {
@@ -263,6 +266,29 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             self.applyAllPrefs()
         }
         spatialUi.onCycleEnvironment = { [weak self] in self?.cycleEnvAction() }
+        spatialUi.onSelectEnvironment = { [weak self] mode in
+            guard let self = self else { return }
+            self.prefs.envMode = mode
+            self.applyAllPrefs()
+            self.showToast("Мир: \(self.prefs.envLabel())")
+        }
+        spatialUi.onCycleRoll = { [weak self] in
+            guard let self = self else { return }
+            self.prefs.screenRollDeg = (self.prefs.screenRollDeg + 90) % 360
+            self.applyAllPrefs()
+        }
+        spatialUi.onOpenSearchKeyboard = { [weak self] in
+            guard let self = self else { return }
+            self.spatialUi.keyboardModeTitle = "Поиск в библиотеке"
+            self.spatialUi.keyboardText = self.spatialUi.searchQuery
+            self.keyboardTargetAction = { [weak self] txt in
+                self?.spatialUi.searchQuery = txt
+                self?.spatialUi.page = 0
+                self?.spatialUi.centerHubPanel.markDirty()
+            }
+            self.spatialUi.showKeyboard = true
+            self.spatialUi.markAllDirty()
+        }
         spatialUi.onRecenter = { [weak self] in self?.recenterAction() }
         spatialUi.onExitGame = { [weak self] in self?.returnToMenu() }
         spatialUi.onScreenshot = { [weak self] in self?.takeScreenshot() }
@@ -314,6 +340,11 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         spatialUi.fps = Int(round(fpsSmooth))
 
         var headMat = headTracker.headTransformMatrix()
+        if !prefs.stereoEnabled && (abs(monoPanYaw) > 0.0001 || abs(monoPanPitch) > 0.0001) {
+            let panQ = simd_quatf(angle: monoPanYaw, axis: SIMD3<Float>(0, 1, 0))
+                * simd_quatf(angle: monoPanPitch, axis: SIMD3<Float>(1, 0, 0))
+            headMat = headMat * simd_float4x4(panQ)
+        }
         headMat.columns.3.y += prefs.playerHeightOffset
         headRigNode.simdTransform = headMat
 
@@ -336,7 +367,8 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
                 let o4 = headMat * SIMD4<Float>(h.laserOriginHead.x, h.laserOriginHead.y, h.laserOriginHead.z, 1)
                 let d4 = headMat * SIMD4<Float>(h.laserDirHead.x, h.laserDirHead.y, h.laserDirHead.z, 0)
                 let orig = SIMD3<Float>(o4.x, o4.y, o4.z)
-                let dir = simd_normalize(SIMD3<Float>(d4.x, d4.y, d4.z))
+                let rawDir = SIMD3<Float>(d4.x, d4.y, d4.z)
+                let dir = simd_length_squared(rawDir) > 1e-6 ? simd_normalize(rawDir) : SIMD3<Float>(0, 0, -1)
 
                 let hits = scene.rootNode.hitTestWithSegment(
                     from: SCNVector3(orig.x, orig.y, orig.z),
@@ -386,7 +418,8 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         // Gaze ray fallback hover (allows screen tapping when no hands in view)
         if !hands[0].tracked && !hands[1].tracked {
             let eyePos = SIMD3<Float>(headMat.columns.3.x, headMat.columns.3.y, headMat.columns.3.z)
-            let fwd = simd_normalize(SIMD3<Float>(-headMat.columns.2.x, -headMat.columns.2.y, -headMat.columns.2.z))
+            let rawFwd = SIMD3<Float>(-headMat.columns.2.x, -headMat.columns.2.y, -headMat.columns.2.z)
+            let fwd = simd_length_squared(rawFwd) > 1e-6 ? simd_normalize(rawFwd) : SIMD3<Float>(0, 0, -1)
             let hits = scene.rootNode.hitTestWithSegment(
                 from: SCNVector3(eyePos.x, eyePos.y, eyePos.z),
                 to: SCNVector3(eyePos.x + fwd.x * 6, eyePos.y + fwd.y * 6, eyePos.z + fwd.z * 6),
@@ -405,30 +438,41 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             p.hoveredButtonId = activeHoveredPanel[p]
         }
         spatialUi.arStatus = headTracker.modeLabel
+        let bLvl = UIDevice.current.batteryLevel
+        spatialUi.batteryPercent = (bLvl >= 0) ? Int(round(bLvl * 100)) : -1
 
         DispatchQueue.main.async { [weak self] in
             self?.spatialUi.updateAndRedraw(now: time)
         }
 
+        sceneLock.lock()
         vrGames.step(dt: dt, hands: hands, headTransform: headMat)
         luaRuntime?.step(dt: dt)
+        sceneLock.unlock()
     }
 
     // MARK: - Launchers & Navigation
     private func launchStoreItem(_ item: StoreItemModel) {
         if item.url.hasPrefix("http://") || item.url.hasPrefix("https://") {
+            sceneLock.lock()
             vrGames.stop()
             luaRuntime?.stop()
             luaRuntime = nil
+            sceneLock.unlock()
             leftHandNode.saberModeColor = nil
             rightHandNode.saberModeColor = nil
             webOverlay.open(urlString: item.url, sbsEnabled: prefs.stereoEnabled)
+            cornerMenuButton.isHidden = false
             return
         }
 
         webOverlay.close()
+        sceneLock.lock()
         luaRuntime?.stop()
         luaRuntime = nil
+        vrGames.start(gameId: item.id, title: item.title)
+        sceneLock.unlock()
+
         spatialUi.showMainPanels = false
         spatialUi.showGemini = false
         spatialUi.showKeyboard = false
@@ -437,8 +481,8 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         spatialUi.score = 0
         spatialUi.combo = 1
         spatialUi.markAllDirty()
+        cornerMenuButton.isHidden = false
 
-        vrGames.start(gameId: item.id, title: item.title)
         if vrGames.isSaberMode {
             leftHandNode.saberModeColor = UIColor(red: 1.0, green: 0.18, blue: 0.28, alpha: 1)
             rightHandNode.saberModeColor = UIColor(red: 0.14, green: 0.78, blue: 1.0, alpha: 1)
@@ -451,8 +495,12 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     func launchNvrUrl(_ url: URL) {
         webOverlay.close()
+        sceneLock.lock()
         vrGames.stop()
         luaRuntime?.stop()
+        luaRuntime = nil
+        sceneLock.unlock()
+
         leftHandNode.saberModeColor = nil
         rightHandNode.saberModeColor = nil
         spatialUi.showMainPanels = false
@@ -462,6 +510,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         spatialUi.score = 0
         spatialUi.combo = 1
         spatialUi.markAllDirty()
+        cornerMenuButton.isHidden = false
 
         let rt = LuaNvrRuntime(
             nvrUrl: url,
@@ -472,19 +521,24 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             },
             headDirectionProvider: { [weak self] in
                 guard let m = self?.headTracker.headTransformMatrix() else { return SIMD3<Float>(0, 0, -1) }
-                return simd_normalize(SIMD3<Float>(-m.columns.2.x, -m.columns.2.y, -m.columns.2.z))
+                let raw = SIMD3<Float>(-m.columns.2.x, -m.columns.2.y, -m.columns.2.z)
+                return simd_length_squared(raw) > 1e-6 ? simd_normalize(raw) : SIMD3<Float>(0, 0, -1)
             },
             hudTextHandler: { [weak self] msg in
-                self?.showToast(msg)
+                DispatchQueue.main.async { self?.showToast(msg) }
             },
             scoreHandler: { [weak self] sc in
-                self?.spatialUi.score = sc
-                self?.spatialUi.gameHudPanel.markDirty()
+                DispatchQueue.main.async {
+                    self?.spatialUi.score = sc
+                    self?.spatialUi.gameHudPanel.markDirty()
+                }
             }
         )
+        sceneLock.lock()
         luaRuntime = rt
         rt?.start()
-        showToast("NVR запущен: \(url.lastPathComponent)")
+        sceneLock.unlock()
+        showToast("FTVR запущен: \(url.lastPathComponent)")
     }
 
     @objc private func menuPillTapped() {
@@ -493,12 +547,15 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     private func returnToMenu() {
         webOverlay.close()
+        sceneLock.lock()
         vrGames.stop()
         luaRuntime?.stop()
         luaRuntime = nil
+        sceneLock.unlock()
         leftHandNode.saberModeColor = nil
         rightHandNode.saberModeColor = nil
         spatialUi.showMainPanels = true
+        cornerMenuButton.isHidden = true
         spatialUi.markAllDirty()
         applyAllPrefs()
     }
@@ -549,6 +606,9 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
     @objc private func toggleStereoAction() {
         prefs.stereoEnabled.toggle()
         applyAllPrefs()
+        if #available(iOS 16.0, *) {
+            setNeedsUpdateOfSupportedInterfaceOrientations()
+        }
     }
 
     @objc private func cycleEnvAction() {
@@ -564,16 +624,33 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
     }
 
     @objc private func recenterAction() {
+        monoPanYaw = 0
+        monoPanPitch = 0
         headTracker.recenter()
         let hm = headTracker.headTransformMatrix()
-        let fwd = simd_normalize(SIMD3<Float>(-hm.columns.2.x, 0, -hm.columns.2.z))
+        let rawFwd = SIMD3<Float>(-hm.columns.2.x, 0, -hm.columns.2.z)
+        let fwd = simd_length_squared(rawFwd) > 1e-6 ? simd_normalize(rawFwd) : SIMD3<Float>(0, 0, -1)
         let yaw = atan2(-fwd.x, -fwd.z)
         spatialUi.rootNode.simdPosition = SIMD3<Float>(hm.columns.3.x, 1.48 + prefs.playerHeightOffset, hm.columns.3.z)
         spatialUi.rootNode.simdOrientation = simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
         showToast("Вид и меню отцентрированы")
     }
 
-    @objc private func screenTapped() {
+    @objc private func screenTapped(_ sender: UITapGestureRecognizer) {
+        if !prefs.stereoEnabled {
+            let pt = sender.location(in: leftEyeView)
+            let hits = leftEyeView.hitTest(pt, options: [
+                SCNHitTestOption.categoryBitMask.rawValue: (1 << 2),
+                SCNHitTestOption.searchMode.rawValue: SCNHitTestSearchMode.closest.rawValue
+            ])
+            if let first = hits.first, let panel = first.node as? SpatialPanelNode, !panel.isHidden,
+               let btn = panel.buttonAt(uv: first.textureCoordinates(withMappingChannel: 0)) {
+                SynthAudioEngine.shared.playUiClick()
+                btn.action()
+                return
+            }
+        }
+
         // Trigger whichever panel button is currently targeted by gaze/laser
         if let hitPanel = spatialUi.allPanels.first(where: { !$0.isHidden && $0.hoveredButtonId != nil }),
            let id = hitPanel.hoveredButtonId,
@@ -583,11 +660,25 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         }
     }
 
+    @objc private func screenPanned(_ sender: UIPanGestureRecognizer) {
+        guard !prefs.stereoEnabled else { return }
+        let pt = sender.translation(in: view)
+        if sender.state == .began {
+            lastPanPoint = .zero
+            return
+        }
+        let dx = Float(pt.x - lastPanPoint.x)
+        let dy = Float(pt.y - lastPanPoint.y)
+        lastPanPoint = pt
+        monoPanYaw += dx * 0.0042
+        monoPanPitch = max(-1.1, min(1.1, monoPanPitch + dy * 0.0036))
+    }
+
     @objc private func openQuickSettings() {
         let ac = UIAlertController(title: "Настройки PocketVR OS", message: "Среда: \(prefs.envLabel()) • Руки: \(prefs.handTrackingEnabled ? "ВКЛ" : "ВЫКЛ") • Оптика: \(prefs.opticsLabel())", preferredStyle: .alert)
         ac.addAction(UIAlertAction(title: "🔑 Ввести Gemini API-ключ", style: .default) { [weak self] _ in self?.promptGeminiKey() })
         ac.addAction(UIAlertAction(title: "🌐 Добавить свой сайт", style: .default) { [weak self] _ in self?.promptAddCustomSite() })
-        ac.addAction(UIAlertAction(title: "📦 Импорт .NVR из Файлов", style: .default) { [weak self] _ in self?.openNvrPicker() })
+        ac.addAction(UIAlertAction(title: "📦 Импорт .FTVR из Файлов", style: .default) { [weak self] _ in self?.openNvrPicker() })
         ac.addAction(UIAlertAction(title: "👁 Профиль оптики (\(prefs.opticsLabel()))", style: .default) { [weak self] _ in
             self?.prefs.opticsProfile += 1; self?.applyAllPrefs()
         })
@@ -620,7 +711,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             var list = self.prefs.customApps
             list.append(StoreItemModel(id: "site_\(Int(Date().timeIntervalSince1970))", title: name, category: "Сайт VR", url: url, iconType: "WEB", description: "Пользовательский сайт в VR"))
             self.prefs.customApps = list
-            self.spatialUi.leftStorePanel.markDirty()
+            self.spatialUi.centerHubPanel.markDirty()
         })
         ac.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         present(ac, animated: true)
@@ -671,12 +762,12 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
     private func offlineGeminiAnswer(_ q: String) -> String {
         let low = q.lowercased()
         if low.contains("ход") || low.contains("рук") {
-            return "🚶 Включай ARKit 6DoF — ты можешь ходить по комнате в реальном масштабе.\n🖐 Трекинг рук: смотри в центр меню, наводи луч пальцем и своди большой+указательный палец для нажатия."
+            return "🚶 Включай ARKit 6DoF — ты можешь ходить по комнате в реальном масштабе.\n🖐 Трекинг рук: смотри в центр меню, наводи луч пальцем и своди большой+указательный палец для нажатия. В режиме Моно нажимай прямо по иконкам и свайпай для обзора."
         }
-        if low.contains("saber") || low.contains("nvr") {
-            return "⚔ Beat Saber встроен в Каталог VR (руби кубы взмахами рук). А .NVR — пакеты 3D-игр на Lua 5.4: добавляй свои через '+ Импорт .nvr' или приложение «Файлы»!"
+        if low.contains("saber") || low.contains("ftvr") || low.contains("nvr") {
+            return "⚔ Beat Saber встроен в Каталог VR (руби кубы взмахами рук). А .FTVR — пакеты 3D-игр на Lua 5.4: добавляй свои через '+ Импорт .FTVR' или приложение «Файлы»!"
         }
-        return "🌌 Доступны 8 миров (Космос, Киберпанк, Комната, MR, MR+ Контур, Синтвейв, Аврора, Матрица), VR-игры, SBS-браузер и 3D-руки!\nДобавь Gemini API-ключ в Настройках для онлайн-ответов."
+        return "🌌 Доступны 9 миров (включая светлую Студию Loft, Космос, Киберпанк, Комнату, MR, Контур, Синтвейв, Аврору и Матрицу), VR-игры, SBS-браузер и 3D-руки!\nДобавь Gemini API-ключ в Настройках для онлайн-ответов."
     }
 
     private func speakText(_ text: String) {
@@ -689,9 +780,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
 
     private func toggleVoiceRecognition() {
         if isListening {
-            recEngine?.stop()
-            recTask?.cancel()
-            isListening = false
+            stopRecordingSpeechSafe()
             showToast("Голос остановлен")
             return
         }
@@ -706,54 +795,113 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         }
     }
 
-    private func startRecordingSpeech() {
-        let engine = AVAudioEngine()
-        let req = SFSpeechAudioBufferRecognitionRequest()
-        req.shouldReportPartialResults = false
-        let node = engine.inputNode
-        let fmt = node.outputFormat(forBus: 0)
-        node.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in req.append(buf) }
-        try? engine.start()
-        self.recEngine = engine
-        self.isListening = true
-        showToast("🎙️ Слушаю... говорите")
+    private func stopRecordingSpeechSafe() {
+        if let eng = recEngine {
+            if eng.isRunning { eng.stop() }
+            eng.inputNode.removeTap(onBus: 0)
+        }
+        recTask?.cancel()
+        recTask = nil
+        recEngine = nil
+        isListening = false
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        try? AVAudioSession.sharedInstance().setActive(true)
+    }
 
-        recTask = speechRecognizer?.recognitionTask(with: req) { [weak self] res, _ in
-            if let res = res, res.isFinal {
-                let text = res.bestTranscription.formattedString
-                engine.stop()
-                node.removeTap(onBus: 0)
-                self?.isListening = false
-                self?.askGemini(text)
+    private func startRecordingSpeech() {
+        stopRecordingSpeechSafe()
+        guard let recognizer = speechRecognizer, recognizer.isAvailable else {
+            showToast("Распознавание речи временно недоступно")
+            return
+        }
+        do {
+            let sess = AVAudioSession.sharedInstance()
+            try sess.setCategory(.playAndRecord, mode: .measurement, options: [.defaultToSpeaker, .allowBluetooth])
+            try sess.setActive(true, options: .notifyOthersOnDeactivation)
+
+            let engine = AVAudioEngine()
+            let req = SFSpeechAudioBufferRecognitionRequest()
+            req.shouldReportPartialResults = false
+            let node = engine.inputNode
+            let fmt = node.outputFormat(forBus: 0)
+            guard fmt.sampleRate > 0 && fmt.channelCount > 0 else {
+                showToast("Микрофон недоступен")
+                return
             }
+            node.removeTap(onBus: 0)
+            node.installTap(onBus: 0, bufferSize: 1024, format: fmt) { buf, _ in req.append(buf) }
+            engine.prepare()
+            try engine.start()
+            self.recEngine = engine
+            self.isListening = true
+            showToast("🎙️ Слушаю... говорите")
+
+            recTask = recognizer.recognitionTask(with: req) { [weak self] res, err in
+                if let res = res, res.isFinal {
+                    let text = res.bestTranscription.formattedString
+                    DispatchQueue.main.async {
+                        self?.stopRecordingSpeechSafe()
+                        self?.askGemini(text)
+                    }
+                } else if err != nil {
+                    DispatchQueue.main.async {
+                        self?.stopRecordingSpeechSafe()
+                    }
+                }
+            }
+        } catch {
+            stopRecordingSpeechSafe()
+            showToast("Ошибка микрофона")
         }
     }
 
     // MARK: - Files / Screenshot
     private func openNvrPicker() {
+        let ftvrType = UTType(filenameExtension: "ftvr") ?? .zip
         let nvrType = UTType(filenameExtension: "nvr") ?? .zip
-        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [nvrType, .zip], asCopy: true)
+        let picker = UIDocumentPickerViewController(forOpeningContentTypes: [ftvrType, nvrType, .zip], asCopy: true)
         picker.delegate = self
         present(picker, animated: true)
     }
 
     func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
         guard let src = urls.first else { return }
-        let dst = StoragePaths.gamesDir.appendingPathComponent(src.lastPathComponent)
+        var dstName = src.lastPathComponent
+        if dstName.lowercased().hasSuffix(".nvr") {
+            dstName = String(dstName.dropLast(4)) + ".ftvr"
+        }
+        let dst = StoragePaths.gamesDir.appendingPathComponent(dstName)
         try? FileManager.default.removeItem(at: dst)
         do {
             try FileManager.default.copyItem(at: src, to: dst)
             spatialUi.reloadNvrList()
             launchNvrUrl(dst)
         } catch {
-            showToast("Ошибка импорта .NVR")
+            showToast("Ошибка импорта .FTVR")
         }
     }
 
     private func takeScreenshot() {
-        let img = leftEyeView.snapshot()
-        UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
-        showToast("📸 Скриншот сохранён в Фото")
+        let performSave: () -> Void = { [weak self] in
+            guard let self = self else { return }
+            let img = self.leftEyeView.snapshot()
+            UIImageWriteToSavedPhotosAlbum(img, nil, nil, nil)
+            self.showToast("📸 Скриншот сохранён в Фото")
+        }
+        let cur = PHPhotoLibrary.authorizationStatus(for: .addOnly)
+        if cur == .authorized || cur == .limited {
+            performSave()
+        } else {
+            PHPhotoLibrary.requestAuthorization(for: .addOnly) { [weak self] status in
+                DispatchQueue.main.async {
+                    if status == .authorized || status == .limited {
+                        performSave()
+                    } else {
+                        self?.showToast("Разрешите сохранение в Фото в Настройках iPhone")
+                    }
+                }
+            }
+        }
     }
 
     private func showToast(_ text: String) {

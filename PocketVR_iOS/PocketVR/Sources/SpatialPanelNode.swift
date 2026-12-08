@@ -78,7 +78,8 @@ final class SpatialPanelNode: SCNNode {
         contentMat.lightingModel = .constant
         contentMat.isDoubleSided = false
         contentMat.blendMode = .alpha
-        contentMat.writesToDepthBuffer = true
+        contentMat.writesToDepthBuffer = false
+        self.renderingOrder = (id == "dock" || id == "gamehud" || id == "keyboard" || id == "gemini") ? 14 : 10
     }
 
     required init?(coder: NSCoder) { fatalError("init(coder:) has not been implemented") }

@@ -22,7 +22,8 @@ final class PrefsStore {
         "Контур мира (MR+)",
         "Синтвейв",
         "Северное сияние",
-        "Матрица"
+        "Матрица",
+        "Студия Loft"
     ]
 
     static let opticsNames: [String] = [

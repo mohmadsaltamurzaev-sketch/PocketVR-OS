@@ -372,7 +372,8 @@ final class VrEnvironments {
             let p = UIBezierPath()
             p.lineWidth = 4
             for y in stride(from: 4, to: Int(s), by: 12) {
-                p.move(to: CGPoint(x: 0, y: y)); p.addLine(to: CGPoint(x: s, y: y))
+                let fy = CGFloat(y)
+                p.move(to: CGPoint(x: 0, y: fy)); p.addLine(to: CGPoint(x: s, y: fy))
             }
             p.stroke()
         }

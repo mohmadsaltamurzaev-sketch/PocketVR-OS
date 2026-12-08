@@ -160,27 +160,27 @@ final class SpatialOsUi {
 
     private func buildPanels() {
         centerHubPanel = SpatialPanelNode(
-            id: "hub", w: 2.06, h: 1.12, r: 2.8, cw: 1220, ch: 660,
+            id: "hub", widthMeters: 2.06, heightMeters: 1.12, curveRadius: 2.8, cw: 1220, ch: 660,
             angleDeg: 0, posY: 0.22, arcDist: 1.76, tiltXDeg: -2
         ) { [weak self] p, ctx, sz in self?.drawHorizonLibrary(panel: p, ctx: ctx, sz: sz) }
 
         bottomDockPanel = SpatialPanelNode(
-            id: "dock", w: 1.38, h: 0.22, r: 2.8, cw: 880, ch: 140,
+            id: "dock", widthMeters: 1.38, heightMeters: 0.22, curveRadius: 2.8, cw: 880, ch: 140,
             angleDeg: 0, posY: -0.49, arcDist: 1.62, tiltXDeg: 10
         ) { [weak self] p, ctx, sz in self?.drawBottomDock(panel: p, ctx: ctx, sz: sz) }
 
         gameHudPanel = SpatialPanelNode(
-            id: "gamehud", w: 1.10, h: 0.20, r: 2.5, cw: 720, ch: 130,
+            id: "gamehud", widthMeters: 1.10, heightMeters: 0.20, curveRadius: 2.5, cw: 720, ch: 130,
             angleDeg: 0, posY: 0.56, arcDist: 1.78, tiltXDeg: 12
         ) { [weak self] p, ctx, sz in self?.drawGameHud(panel: p, ctx: ctx, sz: sz) }
 
         keyboardPanel = SpatialPanelNode(
-            id: "keyboard", w: 1.46, h: 0.64, r: 2.5, cw: 900, ch: 400,
+            id: "keyboard", widthMeters: 1.46, heightMeters: 0.64, curveRadius: 2.5, cw: 900, ch: 400,
             angleDeg: 0, posY: -0.22, arcDist: 1.50, tiltXDeg: 18
         ) { [weak self] p, ctx, sz in self?.drawKeyboard(panel: p, ctx: ctx, sz: sz) }
 
         geminiPanel = SpatialPanelNode(
-            id: "gemini", w: 1.62, h: 0.94, r: 2.6, cw: 960, ch: 560,
+            id: "gemini", widthMeters: 1.62, heightMeters: 0.94, curveRadius: 2.6, cw: 960, ch: 560,
             angleDeg: 0, posY: 0.20, arcDist: 1.72, tiltXDeg: -2
         ) { [weak self] p, ctx, sz in self?.drawGemini(panel: p, ctx: ctx, sz: sz) }
 

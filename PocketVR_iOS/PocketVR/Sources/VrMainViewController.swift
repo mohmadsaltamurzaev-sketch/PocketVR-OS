@@ -640,8 +640,8 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
         if !prefs.stereoEnabled {
             let pt = sender.location(in: leftEyeView)
             let hits = leftEyeView.hitTest(pt, options: [
-                SCNHitTestOption.categoryBitMask.rawValue: (1 << 2),
-                SCNHitTestOption.searchMode.rawValue: SCNHitTestSearchMode.closest.rawValue
+                SCNHitTestOption.categoryBitMask: (1 << 2),
+                SCNHitTestOption.searchMode: SCNHitTestSearchMode.closest.rawValue
             ])
             if let first = hits.first, let panel = first.node as? SpatialPanelNode, !panel.isHidden,
                let btn = panel.buttonAt(uv: first.textureCoordinates(withMappingChannel: 0)) {

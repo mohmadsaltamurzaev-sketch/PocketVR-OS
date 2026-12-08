@@ -55,3 +55,7 @@ targets:
       - sdk: UniformTypeIdentifiers.framework
       - sdk: UIKit.framework
       - sdk: QuartzCore.framework
+      - sdk: WebKit.framework
+      - sdk: Speech.framework
+      - sdk: AudioToolbox.framework
+      - sdk: CoreImage.framework

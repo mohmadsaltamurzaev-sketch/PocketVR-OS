@@ -28,6 +28,10 @@
 	<string>PocketVR OS использует гироскоп и акселерометр для 6DoF-трекинга головы в VR.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>PocketVR OS может использовать микрофон при записи геймплея или голосовых функциях.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>PocketVR OS использует распознавание речи для голосового ввода в Gemini AI.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Сохранение VR-скриншотов и бэкапов в медиатеку при необходимости.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
 	<string>Сохранение VR-скриншотов и бэкапов в медиатеку при необходимости.</string>
 	<key>UIFileSharingEnabled</key>

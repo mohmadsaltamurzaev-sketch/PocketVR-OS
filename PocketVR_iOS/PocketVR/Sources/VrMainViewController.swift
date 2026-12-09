@@ -284,7 +284,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             self.keyboardTargetAction = { [weak self] txt in
                 self?.spatialUi.searchQuery = txt
                 self?.spatialUi.page = 0
-                self?.spatialUi.centerHubPanel.markDirty()
+                self?.spatialUi.markAllDirty()
             }
             self.spatialUi.showKeyboard = true
             self.spatialUi.markAllDirty()
@@ -711,7 +711,7 @@ final class VrMainViewController: UIViewController, SCNSceneRendererDelegate, UI
             var list = self.prefs.customApps
             list.append(StoreItemModel(id: "site_\(Int(Date().timeIntervalSince1970))", title: name, category: "Сайт VR", url: url, iconType: "WEB", description: "Пользовательский сайт в VR"))
             self.prefs.customApps = list
-            self.spatialUi.centerHubPanel.markDirty()
+            self.spatialUi.markAllDirty()
         })
         ac.addAction(UIAlertAction(title: "Отмена", style: .cancel))
         present(ac, animated: true)
